@@ -126,7 +126,6 @@ python main.py --self-test
 
 双击 **「启动FUS.bat」**（会自动弹 UAC 提权），打开：
 
-![图形界面](docs/gui.png)
 
 界面上可以：
 
