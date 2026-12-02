@@ -118,6 +118,8 @@ SYNCHRONIZE = 0x00100000
 TH32CS_SNAPPROCESS = 0x00000002
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
+DRIVE_FIXED = 3
+
 SPI_GETFOREGROUNDLOCKTIMEOUT = 0x2001
 SPI_SETFOREGROUNDLOCKTIMEOUT = 0x2000
 
@@ -229,6 +231,10 @@ kernel32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 kernel32.Process32FirstW.restype = BOOL
 kernel32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 kernel32.Process32NextW.restype = BOOL
+kernel32.GetLogicalDrives.argtypes = []
+kernel32.GetLogicalDrives.restype = DWORD
+kernel32.GetDriveTypeW.argtypes = [wt.LPCWSTR]
+kernel32.GetDriveTypeW.restype = ctypes.c_uint
 kernel32.SetThreadExecutionState.argtypes = [DWORD]
 kernel32.SetThreadExecutionState.restype = DWORD
 
@@ -404,18 +410,24 @@ def _pid_of(hwnd: int) -> int:
     return int(pid.value)
 
 
-def process_exe(pid: int) -> str:
-    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+def process_path(pid: int) -> str:
+    """进程完整 exe 路径（拿不到就返回空字符串）。"""
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not h:
         return ""
     try:
-        buf = ctypes.create_unicode_buffer(1024)
-        size = DWORD(1024)
+        buf = ctypes.create_unicode_buffer(32768)
+        size = DWORD(len(buf))
         if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            return os.path.basename(buf.value)
+            return buf.value
         return ""
     finally:
         kernel32.CloseHandle(h)
+
+
+def process_exe(pid: int) -> str:
+    path = process_path(pid)
+    return os.path.basename(path) if path else ""
 
 
 def window_rect(hwnd: int) -> tuple[int, int, int, int]:
@@ -580,6 +592,25 @@ def running_processes(names: Sequence[str]) -> dict[str, list[int]]:
 
 def any_process_running(names: Sequence[str]) -> bool:
     return any(running_processes(names).values())
+
+
+def fixed_drives() -> list[str]:
+    """本机的固定磁盘根目录，如 ['C:\\', 'D:\\']（不含 U 盘/光驱/网络盘）。"""
+    try:
+        mask = int(kernel32.GetLogicalDrives())
+    except Exception:  # pragma: no cover - 防御
+        return []
+    drives: list[str] = []
+    for index in range(26):
+        if not mask & (1 << index):
+            continue
+        root = "%s:\\" % chr(ord("A") + index)
+        try:
+            if int(kernel32.GetDriveTypeW(root)) == DRIVE_FIXED:
+                drives.append(root)
+        except Exception:  # pragma: no cover - 防御
+            continue
+    return drives
 
 
 def terminate_pids(pids: Iterable[int], wait_seconds: float = 3.0) -> list[int]:

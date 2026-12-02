@@ -1,5 +1,5 @@
 {
-  "_说明": "主配置：改 schedule.time 和 target 即可。默认方案是星布谷地（自动启动+自动登录）。详见 README.md",
+  "_说明": "主配置：改 schedule.time 和 target 即可。默认方案是星布谷地（自动启动+自动登录）。launch.path 指向的游戏路径如果在本机不存在，FUS 会自动查找真实安装位置（换电脑不用改）。详见 README.md",
 
   "target": "petitplanet",
 

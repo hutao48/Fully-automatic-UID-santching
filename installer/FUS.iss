@@ -1,6 +1,6 @@
 ; FUS Inno Setup 安装脚本
 #define MyAppName "FUS"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "hutao48"
 #define MyAppExeName "FUS.exe"
 #define MyAppURL "https://github.com/hutao48/Fully-automatic-UID-santching"

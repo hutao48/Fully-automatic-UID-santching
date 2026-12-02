@@ -15,15 +15,18 @@
 - 时间使用**设备本地时区**（自动识别），也可显式写 +08:00 或 Asia/Shanghai。
 - 自带**图形界面**（安装版双击 **FUS** 快捷方式；源码版双击「启动FUS.bat」）：选游戏、设开服时间、设提前量/间隔，开服后自动截屏记录 UID；
 - 自带**模板框选工具**，不会写代码也能三分钟替换成自己的按钮。
+- **换电脑/换盘符不用改配置**：启动时自动从米哈游启动器/HoYoPlay 的安装记录、正在运行的进程、
+  常见安装目录里找回游戏 exe（找不到还可以点界面上的「自动查找」或 `--find-games` 列出来）。
 
 ## 安装 FUS（推荐）
 
-到 [Releases](https://github.com/hutao48/Fully-automatic-UID-santching/releases) 下载 **FUS-Setup-1.0.0.exe**，双击安装（会弹 UAC，选「是」）。
+到 [Releases](https://github.com/hutao48/Fully-automatic-UID-santching/releases) 下载 **FUS-Setup-1.0.1.exe**，双击安装（会弹 UAC，选「是」）。
 
 - 默认安装到 C:\Program Files\FUS，开始菜单和桌面会有 **FUS** 快捷方式；
 - 首次启动会把 config.json 和 templates 复制到 %APPDATA%\FUS，之后改配置、换模板都在这个目录；
 - UID 截图和记录在 %APPDATA%\FUS\uid_records，日志在 %APPDATA%\FUS\logs；
-- 安装包同时提供 FUS-CLI.exe（命令行版）。
+- 安装包同时提供 FUS-CLI.exe（命令行版）；
+- **首次在别的电脑上启动时，会自动识别游戏装在哪里**（不要求还在 D 盘），日志里会写"已自动找到启动程序…"。
 
 > 想从源码运行或自己打包，见文末「打包与发布」。
 
@@ -48,6 +51,7 @@ D:\Fully-automatic-UID-santching
 │  ├─ win32.py                  DPI、窗口、进程、鼠标键盘（纯 ctypes）
 │  ├─ schedule.py               时间解析、倒计时、NTP 校时
 │  ├─ config.py                 配置加载校验
+│  ├─ gamefinder.py             ★ 自动查找游戏安装目录（换电脑/换盘符）
 │  └─ adapters.py               真实环境 / 演示模式适配器
 ├─ templates\
 │  ├─ petitplanet\              ★ 星布谷地模板（start_button.png / confirm_ok.png，已带）
@@ -88,7 +92,7 @@ pip install -r requirements.txt
 > 官方公告是 **2026-12-04 09:00 (UTC+8)** 开服；本机时区 UTC+9，所以本地写 **10:00:00**，是同一时刻。
 > 不放心也可以直接写 `"2026-12-04T09:00:00+08:00"`。想换回启动器方式就把 target 改成 `hoyoplay`。
 
-- `target`：用哪套方案。默认 `hoyoplay` = 米哈游启动器（原神 / 星布谷地 / 绝区零通用）。
+- `target`：用哪套方案。默认 `petitplanet` = 星布谷地（直接启动游戏客户端）；`hoyoplay` = 米哈游启动器（原神 / 星布谷地 / 绝区零通用）。
 - `schedule.time`：开服时间，按**本机时区**理解。例：`"2026-12-04 10:00:00"`、`"10:00"`（今天或明天最近的一次）。
 - `schedule.pre_launch_seconds`：提前多少秒打开软件（默认 300 秒 = 5 分钟，留时间加载/更新）。
 
@@ -124,15 +128,12 @@ python main.py --self-test
 
 ### 6. 图形界面（日常使用推荐）
 
-双击 **「启动FUS.bat」**（会自动弹 UAC 提权），打开：
-
-
-界面上可以：
+双击 **「启动FUS.bat」**（会自动弹 UAC 提权），打开后界面上可以：
 
 | 控件 | 作用 |
 | --- | --- |
 | 选择游戏 | 从 config.json 的 apps 里选（星布谷地 / 米哈游启动器 / 原神 / 任意软件） |
-| 启动程序 | 自动带出该游戏的 exe，也可以点「浏览…」临时换别的程序 |
+| 启动程序 | 自动带出该游戏的 exe；路径失效时会自动查找，也可以点「自动查找」或「浏览…」手动选 |
 | 开服时间 | 年 / 月 / 日 / 时 / 分 / 秒，按**本机时区**；旁边有「填入默认开服时间」 |
 | 提前打开 | 提前多少秒/分钟把客户端开起来（默认 300 秒） |
 | 循环点击间隔 | 没开服时每隔多少秒点一次「开始游戏」（默认 3 秒） |
@@ -327,7 +328,8 @@ python main.py --doctor                    # 自检：时区/屏幕/窗口/模�
 python main.py --self-test                 # 端到端自测（假窗口，正常约 8 秒，失败最坏约 40 秒）
 python main.py --once                      # 只截一帧识别一次（排查模板）
 python main.py --dry-run                   # 演示模式：只识别，绝不点击/启动/按键
-python main.py --list-targets              # 列出所有游戏方案
+python main.py --list-targets              # 列出所有游戏方案（含启动路径是否存在）
+python main.py --find-games                # 自动检测本机装了哪些游戏/启动器（换电脑后查路径）
 python main.py --at "2026-12-04 10:00:00"  # 临时改时间
 python main.py --at "in 30s" --dry-run -v  # 30 秒后演示，输出调试日志
 python main.py --target genshin            # 换方案
@@ -389,7 +391,16 @@ python main.py --no-elevate                # 不自动申请管理员（一般�
 - 公告弹窗里的「前往社区」不要点（会开浏览器），脚本只点「好的」；
 - 开服后如果客户端还有额外的登录/同意按钮，用 `tools/capture_template.py` 补一张，登记到 `next_button` 即可，脚本会自动点。
 
-**11. 多显示器**
+**11. 在另一台电脑上运行，提示启动路径不存在 / WinError 267**
+不用改配置：程序启动时会自动查找游戏 exe（读取米哈游启动器/HoYoPlay 的 `gamedata.dat`
+安装记录、正在运行的进程、各盘符常见安装目录，最后才做限时磁盘扫描），找到后自动修正并写回界面。
+也可以：
+
+- 图形界面点「启动程序」右边的「自动查找」；
+- 命令行跑 `python main.py --find-games` 看检测结果，或 `python main.py --doctor` 看当前方案的检测详情；
+- 都没有找到时，点「浏览…」手动选游戏的 exe 即可（下次启动会记住）。
+
+**12. 多显示器**
 截图和坐标按虚拟桌面处理，目标窗口放主屏最稳；副屏局部窗口识别已支持，但模板是在主屏 2560×1600 截的，
 换分辨率/缩放后需要重新截模板。
 
@@ -440,14 +451,30 @@ python -m unittest discover -s tests -t . -v
 
 ```bat
 pip install pyinstaller
-python build.py                 # 生成 dist\app（免安装版）和 dist\installer\FUS-Setup-1.0.0.exe
+python build.py                 # 生成 dist\app（免安装版）和 dist\installer\FUS-Setup-1.0.1.exe
 python build.py --skip-installer  # 只打包 exe
 ```
 
 产物：
 - dist\app\：可直接运行的绿色版（FUS.exe + FUS-CLI.exe + 配置/模板/tools）；
-- dist\installer\FUS-Setup-1.0.0.exe：安装包（含开始菜单/桌面快捷方式、卸载程序）。
+- dist\installer\FUS-Setup-1.0.1.exe：安装包（含开始菜单/桌面快捷方式、卸载程序）。
 
 打包说明：采用 PyInstaller onedir 模式（不释放到系统临时目录，避免被杀软拦截）；两个 exe 各自带独立运行库目录
 （FUS_runtime / FUS_CLI_runtime），配置与模板放在 exe 同级目录；安装版首次运行会把它们复制到 %APPDATA%\FUS。
-发布流程：在 GitHub 仓库创建 Release，上传 FUS-Setup-1.0.0.exe 即可。
+发布流程：在 GitHub 仓库创建 Release，上传 FUS-Setup-1.0.1.exe 即可。
+
+---
+
+## 十一、更新日志
+
+### v1.0.1
+- **修复换电脑后 [WinError 267] 目录名称无效**：配置里的 D 盘路径在别的电脑上不存在时，不再直接报错；
+- 新增 `autolaunch/gamefinder.py` 自动查找游戏目录：启动器安装记录（gamedata.dat）→ 运行中进程 →
+  常见安装目录 → 限时磁盘扫描，找到后自动修正 `launch.path` 和 `launch.cwd`；
+- 图形界面加「自动查找」按钮，启动时自动检查路径；找到后写入 gui_settings.json，下次直接复用；
+- 命令行新增 `--find-games`；`--doctor` 增加"游戏目录检测"一节；`--list-targets` 显示路径是否存在；
+- 启动工作目录失效时自动退回 exe 所在目录（这才是 WinError 267 的直接原因）；
+- 非管理员运行时给出明确提示（WinError 740）。
+
+### v1.0.0
+- 首个发布版：定时启动、模板识别「开始游戏」、循环点弹窗、开服后等待并 OCR 记录 UID、图形界面、安装包。

@@ -32,7 +32,7 @@ except ImportError as exc:
     print("请先在项目目录运行：pip install -r requirements.txt")
     raise SystemExit(1)
 
-from autolaunch import __version__, capture, paths, schedule, win32
+from autolaunch import __version__, capture, gamefinder, paths, schedule, win32
 from autolaunch.adapters import DryRunEnv, RealEnv
 from autolaunch.config import (Config, ConfigError, app_summary, load_config,
                                refresh_warnings, validate_config)
@@ -107,6 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="不自动申请管理员权限（目标程序是管理员运行时可能点不动）")
     parser.add_argument("--no-beep", action="store_true", help="成功时不提示音")
     parser.add_argument("--list-targets", action="store_true", help="列出配置里的所有游戏方案")
+    parser.add_argument("--find-games", action="store_true",
+                        help="自动检测本机装了哪些游戏/启动器（换电脑后查路径用）")
     parser.add_argument("--version", action="version", version="FUS v%s" % __version__)
     parser.add_argument("-v", "--verbose", action="store_true", help="输出调试日志")
     return parser
@@ -199,8 +201,22 @@ def run_doctor(cfg: Config | None, logger: logging.Logger) -> int:
     print("方案详情    :", app_summary(app))
     print("计划时间    :", schedule.format_dt(cfg.target_dt), "（时区", schedule.describe_tz(cfg.target_dt), "）")
     print("启动路径    :", app.launch_path or app.launch_uri or app.launch_command or "(未配置)")
-    if app.launch_path and not Path(app.launch_path).exists():
-        print("  [警告] 启动路径不存在！")
+    if app.launch_path and not gamefinder.is_valid_exe(app.launch_path):
+        print("  [警告] 启动路径不存在（换电脑后常见，运行时会自动查找）")
+    print("游戏目录检测:")
+    if app.launch_command or app.launch_uri:
+        print("  (该方案用命令/URI 启动，不需要检测 exe)")
+    else:
+        detection = gamefinder.detect_app(app, budget_seconds=8.0)
+        if detection.install is not None:
+            print("  找到：%s" % detection.install.exe)
+            print("  来源：%s%s" % (detection.install.source,
+                                     ("，游戏：" + detection.install.game)
+                                     if detection.install.game else ""))
+        else:
+            print("  没有找到启动程序")
+            for line in detection.attempts:
+                print("    · %s" % line)
     print("模板目录    :", app.template_dir)
     print("模板明细:")
     lines = _describe_role_templates(app)
@@ -317,7 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_selftest()
 
     # 目标启动器/游戏通常以管理员权限运行，脚本也必须提权才能 SendInput 点击
-    needs_admin = not (args.doctor or args.once or args.dry_run or args.list_targets)
+    needs_admin = not (args.doctor or args.once or args.dry_run or args.list_targets
+                       or args.find_games)
     if needs_admin and not win32.is_elevated():
         if args.no_elevate:
             print("[警告] 当前不是管理员：目标程序若以管理员运行，点击会被系统拦截。")
@@ -355,6 +372,21 @@ def main(argv: list[str] | None = None) -> int:
             logger.error("参数错误：%s", exc)
             return 1
 
+    if args.find_games:
+        print("本机检测到的游戏/启动器（启动器安装记录 + 常见安装位置）：")
+        installs = gamefinder.detect_installed_games()
+        if not installs:
+            print("  (没有找到；如果游戏装在特殊位置，可在界面点「自动查找」)")
+        for install in installs:
+            extra = install.game or install.source
+            print("  %-52s %s" % (install.exe, extra))
+        if cfg is not None and cfg.app.launch_path:
+            ok = gamefinder.is_valid_exe(cfg.app.launch_path)
+            print("\n当前方案「%s」的启动路径：%s → %s"
+                  % (cfg.app.display_name, cfg.app.launch_path,
+                     "存在" if ok else "不存在（运行时会自动查找）"))
+        return 0
+
     if args.list_targets:
         if cfg is None:
             print("没有可用配置")
@@ -363,8 +395,10 @@ def main(argv: list[str] | None = None) -> int:
             mark = "→" if key == cfg.target else " "
             has_start = any((app.template_dir / name).exists()
                             for name in app.templates.get("start_button", []))
-            print("%s %-12s %-28s start_button模板:%s" % (
-                mark, key, app.display_name, "有" if has_start else "无"))
+            exe_state = ("存在" if gamefinder.is_valid_exe(app.launch_path)
+                         else "不存在") if app.launch_path else "未配置"
+            print("%s %-12s %-28s start_button模板:%s 启动路径:%s" % (
+                mark, key, app.display_name, "有" if has_start else "无", exe_state))
         return 0
 
     if args.doctor:
@@ -375,6 +409,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.once:
         return run_once(cfg, logger)
+
+    # 换电脑/换游戏目录后配置里的路径可能失效，开跑前自动修正（失败就直接报清楚）
+    try:
+        install = gamefinder.resolve_target(cfg, logger)
+    except gamefinder.GameNotFoundError as exc:
+        for line in exc.attempts:
+            logger.warning("  · %s", line)
+        logger.error("找不到启动程序：%s", exc)
+        return 1
+    if install is not None and install.source != gamefinder.CONFIG_SOURCE:
+        logger.info("本次使用自动找到的启动程序：%s", install.exe)
 
     if cfg.target_dt < schedule.local_now():
         logger.warning("计划时间 %s 已经过去，将立即开始", schedule.format_dt(cfg.target_dt))

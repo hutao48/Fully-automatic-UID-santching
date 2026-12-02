@@ -6,12 +6,11 @@ import os
 import subprocess
 import time
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Iterable
 
 import numpy as np
 
-from . import capture, win32
+from . import capture, gamefinder, win32
 from .config import AppConfig, Config
 
 
@@ -88,7 +87,9 @@ class RealEnv:
     def launch(self, app: AppConfig) -> None:
         if app.launch_command:
             self.log.info("执行命令: %s", app.launch_command)
-            subprocess.Popen(app.launch_command, shell=True, cwd=app.launch_cwd or None,
+            cwd = gamefinder.normalize_path(app.launch_cwd)
+            subprocess.Popen(app.launch_command, shell=True,
+                             cwd=cwd if cwd and os.path.isdir(cwd) else None,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, close_fds=True)
             return
@@ -97,20 +98,33 @@ class RealEnv:
             os.startfile(app.launch_uri)  # type: ignore[attr-defined]
             return
         if not app.launch_path:
-            raise RuntimeError("apps.%s 没有配置 launch.path / launch.uri / launch.command" % app.key)
-        path = Path(app.launch_path)
-        if not path.exists():
-            raise RuntimeError("启动路径不存在: %s" % path)
-        cwd = app.launch_cwd or str(path.parent)
-        self.log.info("启动程序: %s", path)
-        subprocess.Popen(
-            [str(path)] + [str(a) for a in app.launch_args],
-            cwd=cwd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-        )
+            raise gamefinder.GameNotFoundError(
+                "apps.%s 没有配置 launch.path / launch.uri / launch.command" % app.key)
+        # 路径可能来自另一台电脑（换盘符/换目录），这里做最后一道保险：
+        # 配置路径无效就自动查找，并保证 cwd 是真实存在的目录（否则报 WinError 267）
+        install = gamefinder.ensure_launch_install(app, log=self.log)
+        cwd = gamefinder.usable_cwd(app.launch_cwd, install.exe)
+        self.log.info("启动程序: %s（工作目录: %s）", install.exe, cwd)
+        try:
+            subprocess.Popen(
+                [install.exe] + [str(a) for a in app.launch_args],
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+        except OSError as exc:
+            winerror = getattr(exc, "winerror", None)
+            if winerror == 740:
+                raise RuntimeError(
+                    "启动游戏需要管理员权限：请用桌面/开始菜单的 FUS 快捷方式（会自动提权），"
+                    "或右键「以管理员身份运行」") from exc
+            if winerror == 267:
+                raise RuntimeError(
+                    "启动路径或工作目录无效（WinError 267）：%s，游戏可能被移动了，"
+                    "请在界面点「自动查找」重新定位" % install.exe) from exc
+            raise
 
     def terminate(self, pids: Iterable[int]) -> list[int]:
         return win32.terminate_pids(list(pids))

@@ -20,7 +20,7 @@ DIST = ROOT / "dist"
 BUILD = ROOT / "build"
 ASSETS = ROOT / "assets"
 APP_NAME = "FUS"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 ISCC_CANDIDATES = [
     Path(r"D:\InnoSetup\ISCC.exe"),
     Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"),

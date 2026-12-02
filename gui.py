@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from autolaunch import capture, ocr, paths, schedule, win32
+from autolaunch import capture, gamefinder, ocr, paths, schedule, win32
 from autolaunch.adapters import DryRunEnv, RealEnv
 from autolaunch.config import ConfigError, load_config, refresh_warnings
 from autolaunch.engine import Engine
@@ -80,6 +80,7 @@ class GuiApp(tk.Tk):
         self.base_config = None
         self.config_error = ""
         self.last_uid = ""
+        self._detecting = False
 
         self.logger = logging.getLogger("autolaunch")
         self.logger.setLevel(logging.INFO)
@@ -106,6 +107,7 @@ class GuiApp(tk.Tk):
         self._build_ui()
         self._load_settings()
         self.after(150, self._poll_queue)
+        self.after(800, self._startup_check_exe)  # 换电脑后配置路径可能失效，启动时自动修正
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
         if self.config_error:
@@ -179,7 +181,6 @@ class GuiApp(tk.Tk):
                 break
         if display:
             self.game_combo.set(display)
-        self.exe_var.set(settings.get("exe_override") or "")
         self.year_var.set(str(settings.get("year", 2026)))
         self.month_var.set(str(settings.get("month", 12)))
         self.day_var.set(str(settings.get("day", 4)))
@@ -192,6 +193,10 @@ class GuiApp(tk.Tk):
         self.post_wait_var.set(str(settings.get("post_wait", DEFAULT_POST_WAIT)))
         self.dry_run_var.set(bool(settings.get("dry_run", False)))
         self._on_game_change()
+        # 上次（或换电脑前）选的 exe 只对当时那个游戏有效
+        override = settings.get("exe_override") or ""
+        if override and settings.get("game") == self._game_key(self.game_combo.get()):
+            self.exe_var.set(override)
 
     def _collect_settings(self) -> dict:
         if not self.base_config:
@@ -286,6 +291,8 @@ class GuiApp(tk.Tk):
             row=0, column=3, columnspan=2, sticky="we", padx=(6, 6))
         ttk.Button(game_frame, text="浏览…", command=self._browse_exe).grid(
             row=0, column=5, sticky="e")
+        ttk.Button(game_frame, text="自动查找", command=self._auto_find_exe_clicked).grid(
+            row=0, column=6, sticky="e", padx=(4, 0))
         game_frame.columnconfigure(3, weight=1)
 
         # 开服时间
@@ -389,12 +396,107 @@ class GuiApp(tk.Tk):
         app = self.base_config.apps.get(key)
         if app:
             self.exe_var.set(app.launch_path or "")
+        # 配置里记的可能是另一台电脑的路径，切换游戏后自动检查一次
+        self.after(150, lambda: self._auto_detect_if_invalid(manual=False))
 
     def _browse_exe(self) -> None:
         path = filedialog.askopenfilename(
             title="选择要启动的程序", filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")])
         if path:
             self.exe_var.set(path)
+            try:
+                self._save_settings(self._collect_settings())
+            except (ValueError, OSError):
+                pass
+
+    # ------------------------------------------------------------ 自动查找游戏目录
+
+    def _startup_check_exe(self) -> None:
+        """启动时检查一次：配置的 exe 在这台电脑上不存在就自动找。"""
+        if self._detecting or self.running:
+            return
+        if not self.base_config:
+            return
+        text = self.exe_var.get().strip()
+        if text and gamefinder.is_valid_exe(text):
+            return
+        if not text:
+            key = self._game_key(self.game_combo.get())
+            app = self.base_config.apps.get(key)
+            text = (app.launch_path if app else "") or ""
+        reason = "配置的启动程序不存在：%s" % text if text else "还没有设置启动程序"
+        self._append_log("%s，正在自动查找游戏目录…" % reason)
+        self._auto_find_exe(manual=False)
+
+    def _auto_detect_if_invalid(self, manual: bool = False) -> None:
+        if self._detecting or self.running:
+            return
+        text = self.exe_var.get().strip()
+        if text and gamefinder.is_valid_exe(text):
+            return
+        self._auto_find_exe(manual=manual)
+
+    def _auto_find_exe_clicked(self) -> None:
+        self._auto_find_exe(manual=True)
+
+    def _auto_find_exe(self, manual: bool = False) -> None:
+        if self._detecting or self.running:
+            return
+        if not self.base_config:
+            if manual:
+                messagebox.showerror("无法查找",
+                                     "配置文件不可用：%s" % (self.config_error or "config.json"))
+            return
+        key = self._game_key(self.game_combo.get())
+        app = self.base_config.apps.get(key)
+        if app is None:
+            if manual:
+                messagebox.showerror("无法查找", "请先选择游戏")
+            return
+        self._detecting = True
+        self._set_status("正在查找游戏目录…")
+
+        def worker() -> None:
+            try:
+                detection = gamefinder.detect_app(app)
+                payload = {
+                    "app": app.display_name,
+                    "manual": manual,
+                    "install": detection.install.as_dict() if detection.install else None,
+                    "attempts": detection.attempts,
+                }
+            except Exception as exc:  # noqa: BLE001 - 界面线程不能被拖垮
+                payload = {"app": app.display_name, "manual": manual,
+                           "install": None, "attempts": [], "error": str(exc)}
+            self.message_queue.put(("detected", payload))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_detected(self, payload: dict) -> None:
+        self._detecting = False
+        name = payload.get("app") or "游戏"
+        install = payload.get("install")
+        if install:
+            self.exe_var.set(install["exe"])
+            self._append_log("已找到「%s」的启动程序：%s（来源：%s）"
+                             % (name, install["exe"], install.get("source") or "自动查找"))
+            self._set_status("已找到游戏目录")
+            try:
+                self._save_settings(self._collect_settings())
+            except (ValueError, OSError) as exc:
+                self._append_log("保存界面设置失败：%s" % exc)
+            return
+        for line in payload.get("attempts") or []:
+            self._append_log("  · %s" % line)
+        if payload.get("error"):
+            self._append_log("自动查找出错：%s" % payload["error"])
+        self._append_log("没有找到「%s」的启动程序。" % name)
+        self._set_status("自动查找未找到，请手动选择 exe")
+        if payload.get("manual"):
+            messagebox.showwarning(
+                "自动查找失败",
+                "没有找到「%s」的启动程序。\n请点「浏览…」手动选择游戏的 exe 文件。"
+                % name)
 
     def _fill_default_time(self) -> None:
         settings = self._default_settings()
@@ -524,6 +626,15 @@ class GuiApp(tk.Tk):
         cfg.flow.assume_entered_seconds = DEFAULT_POPUP_WAIT
         if cfg.flow.result_wait < 2.0:
             cfg.flow.result_wait = 2.0
+        # 换电脑/换游戏目录后配置里的路径可能失效：开跑前自动修正
+        try:
+            install = gamefinder.resolve_target(cfg, self.logger)
+        except gamefinder.GameNotFoundError as exc:
+            for line in exc.attempts:
+                self.logger.warning("  · %s", line)
+            raise
+        if install is not None and install.source != gamefinder.CONFIG_SOURCE:
+            self.message_queue.put(("exe", install.exe))
         refresh_warnings(cfg)
         return cfg
 
@@ -549,6 +660,12 @@ class GuiApp(tk.Tk):
                 return
             self._record_uid(cfg, env, settings)
             self.message_queue.put(("done", "stopped" if self.stop_event.is_set() else "success"))
+        except gamefinder.GameNotFoundError as exc:
+            for line in exc.attempts:
+                logger.warning("  · %s", line)
+            logger.error("找不到启动程序：%s", exc)
+            self.message_queue.put(("error", str(exc)))
+            self.message_queue.put(("done", "error"))
         except Exception as exc:  # noqa: BLE001
             logger.exception("任务异常：%s", exc)
             self.message_queue.put(("done", "error"))
@@ -667,6 +784,12 @@ class GuiApp(tk.Tk):
                     self.uid_var.set(payload)
                 elif kind == "uid_file":
                     self.uid_file_var.set("记录文件：%s" % payload)
+                elif kind == "exe":
+                    self.exe_var.set(payload)
+                elif kind == "detected":
+                    self._on_detected(payload)
+                elif kind == "error":
+                    messagebox.showerror("FUS 提示", payload)
                 elif kind == "done":
                     self._on_done(payload)
         except queue.Empty:
