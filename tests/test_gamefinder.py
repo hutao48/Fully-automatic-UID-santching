@@ -172,6 +172,21 @@ class CommonRootTest(unittest.TestCase):
                                                       drives=[str(drive)])
             self.assertEqual([item.exe for item in found], [str(launcher)])
 
+    def test_rank_prefers_configured_exe_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cn = make_exe(root / "miHoYo Launcher" / "games"
+                          / "Genshin Impact Game" / "YuanShen.exe")
+            gl = make_exe(root / "HoYo Play" / "HoYoPlay" / "games"
+                          / "Genshin Impact game" / "GenshinImpact.exe")
+            installs = [gamefinder.Install(str(gl), gamefinder.LAUNCHER_DATA_SOURCE),
+                        gamefinder.Install(str(cn), gamefinder.LAUNCHER_DATA_SOURCE)]
+            ranked = gamefinder._rank(
+                installs, ["YuanShen.exe", "GenshinImpact.exe"],
+                gamefinder.known_defs_for(AppConfig(key="genshin", name="原神")),
+                gamefinder._folder_hints(AppConfig(key="genshin", name="原神")))
+            self.assertEqual(ranked[0].exe, str(cn))
+
     def test_common_root_finds_game_exe(self):
         with tempfile.TemporaryDirectory() as tmp:
             drive = Path(tmp) / "E"

@@ -356,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load_config(config_path)
     except ConfigError as exc:
         print("[配置错误] %s" % exc)
-        if not (args.doctor or args.once):
+        if not (args.doctor or args.once or args.find_games):
             return 1
 
     log_dir = Path(args.log_dir).resolve() if args.log_dir else (

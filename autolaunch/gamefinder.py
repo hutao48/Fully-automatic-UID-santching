@@ -544,7 +544,8 @@ def find_by_drive_scan(expected: Sequence[str], folder_hints: Sequence[str], *,
 
 def _rank(installs: Iterable[Install], expected: Sequence[str],
           defs: Sequence[GameDef], folder_hints: Sequence[str]) -> list[Install]:
-    expected_lower = {name.lower() for name in expected}
+    # expected 的顺序就是优先级（配置路径里的 exe 名排第一，其次窗口/进程名）
+    expected_order = {name.lower(): index for index, name in enumerate(expected)}
     def_exes = {name.lower() for game in defs for name in game.exe_names}
     hints = {name.lower() for name in folder_hints}
 
@@ -552,8 +553,8 @@ def _rank(installs: Iterable[Install], expected: Sequence[str],
         base = os.path.basename(install.exe).lower()
         parent = os.path.basename(os.path.dirname(install.exe)).lower()
         value = 0
-        if base in expected_lower:
-            value += 100
+        if base in expected_order:
+            value += 100 - min(expected_order[base], 10) * 5
         if base in def_exes:
             value += 20
         if parent in hints:
