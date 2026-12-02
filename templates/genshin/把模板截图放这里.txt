@@ -1,0 +1,2 @@
+用 tools/capture_template.py 截取本游戏的按钮，保存成 start_button.png 放到本目录，
+并在 config.json 的对应方案 templates.start_button 里写上文件名。

@@ -1,0 +1,7 @@
+# 必需
+numpy>=1.24
+pillow>=9.0
+# 强烈推荐：有 OpenCV 时模板匹配快很多（不装也能用，会自动退回 numpy）
+opencv-python>=4.5
+# 可选：Windows 上 zoneinfo 需要 IANA 时区数据库（用 "Asia/Shanghai" 这类写法时才需要）
+tzdata>=2023.3

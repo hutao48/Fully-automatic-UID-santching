@@ -1,0 +1,165 @@
+{
+  "_说明": "主配置：改 schedule.time 和 target 即可。默认方案是星布谷地（自动启动+自动登录）。详见 README.md",
+
+  "target": "petitplanet",
+
+  "schedule": {
+    "time": "2026-12-04 10:00:00",
+    "pre_launch_seconds": 300,
+    "check_clock": true,
+    "apply_clock_offset": true,
+    "keep_screen_on": true
+  },
+
+  "apps": {
+    "petitplanet": {
+      "name": "星布谷地（自动启动 + 自动登录）",
+      "launch": {
+        "path": "D:\\miHoYo Launcher\\games\\PetitPlanet Game\\PetitPlanet.exe",
+        "args": [],
+        "cwd": "D:\\miHoYo Launcher\\games\\PetitPlanet Game"
+      },
+      "window": {
+        "title_contains": ["星布谷地", "Petit Planet"],
+        "exe_names": ["PetitPlanet.exe"]
+      },
+      "process_names": ["PetitPlanet.exe"],
+      "template_dir": "templates/petitplanet",
+      "templates": {
+        "start_button": ["start_button.png"],
+        "next_button": ["confirm_ok.png"],
+        "success": [],
+        "error_popup": [],
+        "maintenance": [],
+        "back_button": []
+      },
+      "success_on_launch": false,
+      "watch_processes": [],
+      "close_on_recover": false,
+      "if_running": "focus",
+      "window_wait_seconds": 180
+    },
+
+    "hoyoplay": {
+      "name": "米哈游启动器（原神 / 星布谷地 / 绝区零 / 崩铁 通用）",
+      "launch": {
+        "path": "D:\\miHoYo Launcher\\launcher.exe",
+        "args": [],
+        "cwd": "D:\\miHoYo Launcher"
+      },
+      "window": {
+        "title_contains": ["米哈游启动器", "HoYoPlay"],
+        "exe_names": ["HYP.exe", "launcher.exe"]
+      },
+      "process_names": ["HYP.exe"],
+      "template_dir": "templates/hoyoplay",
+      "templates": {
+        "start_button": ["start_button.png"],
+        "next_button": [],
+        "success": [],
+        "error_popup": [],
+        "maintenance": [],
+        "back_button": []
+      },
+      "success_on_launch": true,
+      "watch_processes": ["PetitPlanet.exe", "YuanShen.exe", "GenshinImpact.exe", "ZenlessZoneZero.exe", "StarRail.exe", "BH3.exe"],
+      "close_on_recover": false,
+      "if_running": "focus",
+      "restore_by_launch": true,
+      "window_wait_seconds": 90
+    },
+
+    "genshin": {
+      "name": "原神（直接启动游戏客户端）",
+      "launch": {
+        "path": "D:\\miHoYo Launcher\\games\\Genshin Impact Game\\YuanShen.exe",
+        "args": [],
+        "cwd": "D:\\miHoYo Launcher\\games\\Genshin Impact Game"
+      },
+      "window": {
+        "title_contains": ["原神"],
+        "exe_names": ["YuanShen.exe"]
+      },
+      "process_names": ["YuanShen.exe"],
+      "template_dir": "templates/genshin",
+      "templates": {
+        "start_button": ["start_button.png"],
+        "next_button": [],
+        "success": [],
+        "error_popup": [],
+        "maintenance": [],
+        "back_button": []
+      },
+      "success_on_launch": false,
+      "watch_processes": [],
+      "close_on_recover": false,
+      "if_running": "focus"
+    },
+
+    "custom": {
+      "name": "任意软件（复制这个方案改成你自己的）",
+      "launch": {
+        "path": "C:\\Path\\To\\YourApp.exe",
+        "args": [],
+        "cwd": ""
+      },
+      "window": {
+        "title_contains": ["窗口标题包含这个"],
+        "exe_names": ["YourApp.exe"]
+      },
+      "process_names": ["YourApp.exe"],
+      "template_dir": "templates/custom",
+      "templates": {
+        "start_button": ["start_button.png"],
+        "next_button": [],
+        "success": [],
+        "error_popup": [],
+        "maintenance": [],
+        "back_button": []
+      },
+      "success_on_launch": false,
+      "watch_processes": [],
+      "close_on_recover": false,
+      "if_running": "focus"
+    }
+  },
+
+  "flow": {
+    "click_interval": 3.0,
+    "result_wait": 4.0,
+    "enter_timeout": 120.0,
+    "launch_confirm_seconds": 8.0,
+    "assume_entered_seconds": 45.0,
+    "recover_timeout": 30.0,
+    "poll_interval": 0.35,
+    "max_attempts": 0,
+    "ready_timeout": 1800,
+    "total_timeout": 14400,
+    "max_recoveries": 60,
+    "deadline": "",
+    "back_keys": [],
+    "back_tries": 0,
+    "post_back_wait": 1.5,
+    "beep": true,
+    "failsafe": true
+  },
+
+  "vision": {
+    "threshold": 0.8,
+    "scales": [1.0],
+    "max_results": 2,
+    "backend": "auto",
+    "region": null
+  },
+
+  "mouse": {
+    "restore_cursor": true,
+    "settle": 0.05,
+    "random_offset_px": 0
+  },
+
+  "logging": {
+    "dir": "logs",
+    "save_failure_frames": true
+  }
+}

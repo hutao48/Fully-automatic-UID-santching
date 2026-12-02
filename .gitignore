@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.log
+.ruff_cache/
+
+# 运行产物
+dist/
+build/
+_test_appdata/
+logs/
+uid_records/
+gui_settings.json
+_scratch_*
+
+# 本地配置（安装版在 %APPDATA%/FUS）
+*.spec
